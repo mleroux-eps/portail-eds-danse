@@ -122,6 +122,27 @@ button.dvb:hover{filter:brightness(.95)}
 .progress span{display:block;height:100%}
 /* Notes des oraux */
 table.notes th{white-space:normal;font-size:.72rem;vertical-align:bottom}
+.cand-strip{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.cand-chip{font:inherit;font-size:.8rem;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.cand-chip.done{background:var(--ok-soft);border-color:#a8d5b9;color:var(--ok)}
+.cand-chip.cur{outline:2px solid var(--brand);outline-offset:1px;font-weight:700}
+.fiche{border:1px solid var(--line);border-radius:16px;background:#fff;padding:20px 22px;margin-top:6px}
+.fiche-head{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:16px}
+.fiche-num{font-size:1.6rem;font-weight:800;color:var(--brand);min-width:48px}
+.fiche-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 14px}
+.fiche-grid label{font-size:.75rem;color:var(--muted);display:block;margin-bottom:3px}
+.fiche-grid input,.fiche-grid select{width:100%}
+.fiche-parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:18px 0}
+.fiche-part{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#fafbfe}
+.fiche-part h4{margin:0 0 10px;display:flex;justify-content:space-between}
+.crit{display:flex;align-items:center;gap:10px;padding:6px 0}
+.crit span{flex:1}
+.crit input{width:72px;text-align:right;font-size:1.05rem;font-weight:600}
+.fiche-total{display:flex;align-items:baseline;gap:8px;justify-content:flex-end;font-size:1rem}
+.fiche-total b{font-size:2rem;color:var(--brand)}
+.fiche-nav{display:flex;gap:8px;justify-content:space-between;margin-top:16px;flex-wrap:wrap}
+table.notes tr.clic{cursor:pointer}
+table.notes tr.clic:hover td{background:#f4f6fb}
 table.notes td{padding:6px 8px;vertical-align:middle}
 table.notes td.num{white-space:nowrap;text-align:right;color:var(--muted)}
 table.notes td.total{font-weight:700;color:var(--ink);font-size:1rem}
@@ -2218,7 +2239,7 @@ const NOTE_CRIT = [
   ['culture','2.2 Culture chorégraphique',4]
 ];
 const PRESTATIONS = ['Solo','Duo','Trio','Quatuor'];
-let notesSite = null;
+let notesSite = null, notesCand = null;
 function isJuryOf(s){ return !!s && !!meId && (s.juryENId===meId || s.juryPartId===meId); }
 function canSeeNotes(){
   if(SERVER) return false;
@@ -2255,23 +2276,48 @@ function vNotes(){
   const sel = (c,k,opts,ed) => ed ? `<select data-assign="candidats|${c.id}|${k}">${opts}</select>` : esc(k==='etabId' ? (etabs.find(e=>e.id===c.etabId)||{}).nom||'' : c[k]||'');
   const opt = (list,cur,blank='') => `<option value="">${blank}</option>`+list.map(([v,l])=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(l)}</option>`).join('');
   const txt = (c,k,ed,w) => ed ? `<input data-assign="candidats|${c.id}|${k}" value="${esc(c[k]||'')}" style="width:${w}px">` : esc(c[k]||'');
-  const rows = cands.map((c,i)=>{
-    const ed = canEditCand(c), np = noteParts(c);
-    return `<tr>
-      <td>${ed?`<input type="number" min="1" style="width:46px" data-assign="candidats|${c.id}|ordre" value="${esc(c.ordre)}">`:esc(c.ordre)}</td>
-      <td>${txt(c,'nom',ed,120)}<br>${txt(c,'prenom',ed,120)}</td>
-      <td>${sel(c,'sexe',opt([['F','F'],['G','G']],c.sexe),ed)}</td>
-      <td>${sel(c,'etabId',opt(etabs.map(e=>[e.id,e.nom]),c.etabId),ed)}</td>
-      <td>${sel(c,'prestation',opt(PRESTATIONS.map(x=>[x,x]),c.prestation),ed)}</td>
-      ${NOTE_CRIT.map(([k,,max],j)=>`<td class="${j===2?'sep-l':''}">${ed?`<input type="text" inputmode="decimal" style="width:56px;text-align:right" data-assign="candidats|${c.id}|${k}" data-max="${max}" value="${esc(String(c[k]??'').replace('.',','))}" placeholder="/${max}">`:fmtNote(c[k]===''?null:c[k])}</td>`).join('')}
-      <td class="num">${fmtNote(np.p1)}<span class="muted">/12</span></td>
-      <td class="num">${fmtNote(np.p2)}<span class="muted">/8</span></td>
-      <td class="num total">${fmtNote(np.total)}<span class="muted">/20</span></td>
-      <td>${txt(c,'argument',ed,130)}</td>
-      <td>${sel(c,'doubleRole',opt([['oui','oui'],['non','non']],c.doubleRole),ed)}</td>
-      <td>${ed?`<textarea data-assign="candidats|${c.id}|observations" rows="2" style="width:180px">${esc(c.observations||'')}</textarea>`:esc(c.observations||'')}</td>
-      ${isEdit()?`<td><button class="btn sm ghost danger" data-act="del" data-coll="candidats" data-id="${c.id}" title="Supprimer le candidat">🗑</button></td>`:''}
-    </tr>`;}).join('');
+  const cur = cands.find(c=>c.id===notesCand) || cands.find(c=>noteParts(c).total==null) || cands[0];
+  if(cur) notesCand = cur.id;   // la fiche ouverte reste affichée pendant la saisie
+  // Récapitulatif (lecture seule, un clic ouvre la fiche)
+  const rows = cands.map(c=>{ const np = noteParts(c);
+    return `<tr class="clic" data-act="notescand" data-id="${esc(c.id)}" title="Ouvrir la fiche">
+      <td>${esc(c.ordre||'')}</td><td><b>${esc(c.nom||'')}</b> ${esc(c.prenom||'')}</td><td>${esc(c.sexe||'')}</td>
+      <td>${esc((etabs.find(e=>e.id===c.etabId)||{}).nom||'')}</td><td>${esc(c.prestation||'')}</td>
+      ${NOTE_CRIT.map(([k],j)=>`<td class="num ${j===2?'sep-l':''}">${c[k]!=null&&c[k]!==''?esc(String(c[k]).replace('.',',')):'<span class="missing">–</span>'}</td>`).join('')}
+      <td class="num">${fmtNote(np.p1)}<span class="muted">/12</span></td><td class="num">${fmtNote(np.p2)}<span class="muted">/8</span></td>
+      <td class="num total">${fmtNote(np.total)}<span class="muted">/20</span></td><td>${esc(c.doubleRole||'')}</td>
+      <td class="small">${esc(String(c.observations||'').slice(0,80))}${String(c.observations||'').length>80?'…':''}</td></tr>`; }).join('');
+  // Fiche du candidat en cours
+  const fiche = c => { if(!c) return '';
+    const ed = canEditCand(c), np = noteParts(c), k = cands.indexOf(c), prev = cands[k-1], next = cands[k+1];
+    const critIn = ([key,label,max]) => `<div class="crit"><span>${esc(label)}</span>${ed
+      ? `<input type="text" inputmode="decimal" data-assign="candidats|${c.id}|${key}" data-max="${max}" value="${esc(String(c[key]??'').replace('.',','))}" placeholder="–">`
+      : `<b>${c[key]!=null&&c[key]!==''?esc(String(c[key]).replace('.',',')):'–'}</b>`}<span class="muted" style="flex:none">/ ${max}</span></div>`;
+    return `<div class="fiche" id="fiche-cand">
+      <div class="fiche-head"><div class="fiche-num">${esc(c.ordre||'?')}</div>
+        <div style="flex:1"><div style="font-size:1.25rem;font-weight:700">${esc(c.nom||'Nouveau candidat')} ${esc(c.prenom||'')}</div>
+          <div class="muted small">${esc((etabs.find(e=>e.id===c.etabId)||{}).nom||'Lycée à préciser')} · ${esc(c.prestation||'prestation à préciser')}</div></div>
+        ${np.total!=null ? '<span class="badge ok">✓ noté</span>' : '<span class="badge warn">à noter</span>'}
+        ${isEdit()?`<button class="btn sm ghost danger" data-act="del" data-coll="candidats" data-id="${c.id}" title="Supprimer le candidat">🗑</button>`:''}</div>
+      <div class="fiche-grid">
+        <div><label>N° de passage</label>${ed?`<input type="number" min="1" data-assign="candidats|${c.id}|ordre" value="${esc(c.ordre)}">`:esc(c.ordre||'')}</div>
+        <div><label>Nom</label>${txt(c,'nom',ed,160)}</div><div><label>Prénom</label>${txt(c,'prenom',ed,160)}</div>
+        <div><label>Fille / Garçon</label>${sel(c,'sexe',opt([['F','F'],['G','G']],c.sexe),ed)}</div>
+        <div><label>Lycée</label>${sel(c,'etabId',opt(etabs.map(e=>[e.id,e.nom]),c.etabId),ed)}</div>
+        <div><label>Prestation</label>${sel(c,'prestation',opt(PRESTATIONS.map(x=>[x,x]),c.prestation),ed)}</div>
+      </div>
+      <div class="fiche-parts">
+        <div class="fiche-part"><h4>Partie 1 – pratique <span>${fmtNote(np.p1)} <span class="muted">/ 12</span></span></h4>${NOTE_CRIT.slice(0,2).map(critIn).join('')}
+          <div class="crit"><span>Double rôle <span class="muted small">(chorégraphe et interprète sur la même proposition)</span></span>${sel(c,'doubleRole',opt([['oui','oui'],['non','non']],c.doubleRole),ed)}</div></div>
+        <div class="fiche-part"><h4>Partie 2 – entretien <span>${fmtNote(np.p2)} <span class="muted">/ 8</span></span></h4>${NOTE_CRIT.slice(2).map(critIn).join('')}
+          <div class="crit"><span>Argument</span>${txt(c,'argument',ed,170)}</div></div>
+      </div>
+      <div class="form-row"><label class="small muted">Observations</label>${ed?`<textarea data-assign="candidats|${c.id}|observations" rows="3" style="width:100%">${esc(c.observations||'')}</textarea>`:`<div>${esc(c.observations||'–')}</div>`}</div>
+      <div class="fiche-total">Note finale <b>${fmtNote(np.total)}</b> <span class="muted">/ 20</span></div>
+      <div class="fiche-nav">
+        ${prev?`<button class="btn" data-act="notescand" data-id="${esc(prev.id)}">← ${esc(((prev.nom||'')+' '+(prev.prenom||'')).trim()||'Précédent')}</button>`:'<span></span>'}
+        ${next?`<button class="btn primary" data-act="notescand" data-id="${esc(next.id)}">Candidat suivant : ${esc(((next.nom||'')+' '+(next.prenom||'')).trim())} →</button>`:'<span class="small muted">Dernier candidat – vérifiez le récapitulatif ci-dessous.</span>'}
+      </div></div>`; };
   const status = transmis
     ? `<div class="notice" style="background:var(--ok-soft);color:var(--ok)">✓ Notes transmises aux IA-IPR${cands[0].transmisLe?' le '+esc(new Date(cands[0].transmisLe).toLocaleString('fr-FR')):''}${cands[0].transmisPar?' par '+esc(cands[0].transmisPar):''}.${isEdit()?' <button class="btn sm" data-act="notesreopen" data-id="'+s.id+'">Rouvrir la saisie pour le jury</button>':''}</div>`
     : !cands.length && tr && isPart()
@@ -2284,12 +2330,15 @@ function vNotes(){
     `<div class="toolbar">${sites.map(x=>`<button class="btn ${x.id===s.id?'primary':''}" data-act="notessite" data-id="${x.id}">${esc(x.nom)} ${acadBadge(x.academie)}</button>`).join('')}</div>
     <p class="small muted" style="margin:0 0 10px">${esc(siteDates(s))} · ${esc(s.lieu||'')} · jury : ${esc(pname(person(s.juryENId))||'?')} et ${esc(pname(person(s.juryPartId))||'?')}${isEdit()?' · les notes ne sont visibles que par ce jury (avant transmission) et par les IA-IPR':''}</p>
     ${status}
-    ${cands.length ? `<div style="overflow-x:auto;margin-top:12px"><table class="notes"><thead>
+    ${cands.length ? `<div class="cand-strip">${cands.map(c=>`<button class="cand-chip ${noteParts(c).total!=null?'done':''} ${c===cur?'cur':''}" data-act="notescand" data-id="${esc(c.id)}" title="${esc((c.nom||'')+' '+(c.prenom||''))}">${esc(c.ordre||'?')} · ${esc(c.nom||'?')}${noteParts(c).total!=null?' ✓':''}</button>`).join('')}</div>
+    ${fiche(cur)}
+    <div class="section"><div class="section-head"><h2>Récapitulatif du site</h2><div class="spacer"></div><span class="small muted">${done} / ${cands.length} noté(s) · cliquer sur une ligne pour ouvrir la fiche</span></div>
+    <div style="overflow-x:auto"><table class="notes"><thead>
       <tr><th rowspan="2">N°</th><th rowspan="2">Candidat</th><th rowspan="2">F/G</th><th rowspan="2">Lycée</th><th rowspan="2">Prestation</th>
         <th colspan="2">Partie 1 – pratique</th><th colspan="2" class="sep-l">Partie 2 – entretien</th><th rowspan="2">P1</th><th rowspan="2">P2</th><th rowspan="2">Note</th>
-        <th rowspan="2">Argument</th><th rowspan="2" title="Évaluation des rôles de chorégraphe et d'interprète sur la même proposition">Double rôle</th><th rowspan="2">Observations</th>${isEdit()?'<th rowspan="2"></th>':''}</tr>
+        <th rowspan="2" title="Évaluation des rôles de chorégraphe et d'interprète sur la même proposition">Double rôle</th><th rowspan="2">Observations</th></tr>
       <tr>${NOTE_CRIT.map(([,l,max],j)=>`<th class="${j===2?'sep-l':''}">${esc(l)} <span class="muted">/${max}</span></th>`).join('')}</tr>
-      </thead><tbody>${rows}</tbody></table></div>`
+      </thead><tbody>${rows}</tbody></table></div></div>`
       : (transmis || (tr && isPart())) ? '' : `<p class="muted" style="margin-top:14px">Aucun candidat pour ce site. ${canAdd?'Importez la liste (copier-coller depuis un tableur) ou ajoutez les candidats un par un.':'La liste sera importée par les IA-IPR.'}</p>`}`;
 }
 function notesImportModal(siteId){
@@ -2871,14 +2920,16 @@ document.addEventListener('click', e=>{
     const d = {}; Object.keys(DUREES_DEF).forEach(k=>{ const v = document.getElementById('p-dur-'+k).value; d[k] = v==='' ? DUREES_DEF[k] : Math.max(0, Math.round(+v)); });
     data.dureesOral = d; save(); render(); toast('Durées enregistrées');
   }
-  if(act==='notessite'){ notesSite = id; render(); }
+  if(act==='notessite'){ notesSite = id; notesCand = null; render(); }
+  if(act==='notescand'){ notesCand = id; render(); const f = document.getElementById('fiche-cand'); if(f) f.scrollIntoView({block:'start', behavior:'smooth'}); }
   if(act==='notessite-go'){ notesSite = id; go('notes'); }
   if(act==='notesimport') notesImportModal(id);
   if(act==='notesadd'){
     const s = siteById(id), ex = data.candidats.filter(c=>c.siteId===id), et = siteEtabs(s);
     data.candidats.push({id:uid('c'), siteId:id, ordre: ex.reduce((m,c)=>Math.max(m,+c.ordre||0),0)+1, nom:'', prenom:'', sexe:'', etabId: et.length===1?et[0].id:'', prestation:'',
       interprete:'', choregraphe:'', demarche:'', culture:'', argument:'', doubleRole:'', observations:'', transmis:false, transmisLe:'', transmisPar:''});
-    save(); render();
+    notesCand = data.candidats[data.candidats.length-1].id;
+    save(); render(); const f = document.getElementById('fiche-cand'); if(f) f.scrollIntoView({block:'start'});
   }
   if(act==='notestransmit'){
     const cs = data.candidats.filter(c=>c.siteId===id), inc = cs.filter(c=>noteParts(c).total==null);
