@@ -144,6 +144,11 @@ table.notes th{white-space:normal;font-size:.72rem;vertical-align:bottom}
 .fiche-total b{font-size:2rem;color:var(--brand)}
 .fiche-nav{display:flex;gap:8px;justify-content:space-between;margin-top:16px;flex-wrap:wrap}
 table.notes tr.clic{cursor:pointer}
+/* Fille / Garçon : deux boutons, un seul clic */
+.choix{display:flex;gap:6px}
+.choix button{flex:1;padding:8px 10px;border:1px solid #cfd4e0;border-radius:8px;background:#fff;color:var(--ink);font:inherit;white-space:nowrap}
+.choix button:hover{border-color:var(--brand)}
+.choix button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
 table.notes tr.clic:hover td{background:#f4f6fb}
 table.notes td{padding:6px 8px;vertical-align:middle}
 /* Tableau récapitulatif : colonnes courtes, détail dans une bulle au survol */
@@ -1616,8 +1621,8 @@ function go(v, arg){ view=v; viewArg=arg??null; render(); window.scrollTo(0,0); 
 
 function topbar(title, extra=''){
   return `<div class="topbar"><h1>${esc(title)}</h1><div class="spacer"></div>${extra}
-    <span class="badge ${isEdit()?'edit':''}">${isEdit()?'✏️ Mode modification':isPart()?'👤 Mon espace':'👁️ Consultation'}</span></div>
-    ${isEdit()?`<div class="notice edit no-print" style="margin-bottom:18px">Mode modification : les changements sont enregistrés ${GRIST?'dans Grist et visibles par tous':SERVER?'sur le serveur et visibles immédiatement par tous':'dans ce navigateur. Utilisez <b>Paramètres › Exporter</b> pour transmettre les données'}.</div>`:''}`;
+    ${GRIST?'':`<span class="badge ${isEdit()?'edit':''}">${isEdit()?'✏️ Mode modification':isPart()?'👤 Mon espace':'👁️ Consultation'}</span>`}</div>
+    ${isEdit()&&!GRIST?`<div class="notice edit no-print" style="margin-bottom:18px">Mode modification : les changements sont enregistrés ${SERVER?'sur le serveur et visibles immédiatement par tous':'dans ce navigateur. Utilisez <b>Paramètres › Exporter</b> pour transmettre les données'}.</div>`:''}`;
 }
 
 /* =====================================================================
@@ -2266,6 +2271,20 @@ function proposeRotation(){
   document.documentElement.addEventListener('mouseleave', cacher);
 })();
 const thBulle = (court,max,detail,cls='') => `<th class="${cls}" tabindex="0" data-bulle="${esc(detail)}"><span>${esc(court)}</span>${max?`<small>/${max}</small>`:''}</th>`;
+const btnsSexe = c => `<div class="choix" role="group" aria-label="Fille ou garçon">${[['F','Fille'],['G','Garçon']].map(([v,l])=>`<button type="button" data-sexe="${v}" data-cand="${esc(c.id)}" aria-pressed="${c.sexe===v}">${l}</button>`).join('')}</div>`;
+// Dès l'appui (et non au relâchement) : si un autre champ était en cours de saisie, sa validation redessine la fiche et le clic serait perdu
+function choisirSexe(e){
+  const b = e.target.closest && e.target.closest('[data-sexe]'); if(!b || e.button) return;
+  if(e.type==='click' && e.detail) return;   // clic de souris ou toucher : déjà traité à l'appui ; ici, seulement le clavier
+  const id = b.dataset.cand, v = b.dataset.sexe, c = data.candidats.find(x=>x.id===id); if(!c || !canEditCand(c)) return;
+  if(e.type==='mousedown') e.preventDefault();
+  c.sexe = c.sexe===v ? '' : v;   // un second appui sur le même bouton efface le choix
+  if(e.type==='mousedown' && document.activeElement && document.activeElement!==document.body) document.activeElement.blur();   // enregistre le champ en cours
+  const y = window.scrollY; save(); render(); window.scrollTo(0,y); toast('Enregistré');
+  if(e.type==='click') document.querySelector(`[data-sexe="${v}"]`)?.focus();
+}
+document.addEventListener('mousedown', choisirSexe);
+document.addEventListener('click', choisirSexe);
 const NOTE_CRIT = [
   ['interprete','1.1 Danseur interprète',6],
   ['choregraphe','1.2 Chorégraphe',6],
@@ -2336,7 +2355,7 @@ function vNotes(){
       <div class="fiche-grid">
         <div><label>N° de passage</label>${ed?`<input type="number" min="1" data-assign="candidats|${c.id}|ordre" value="${esc(c.ordre)}">`:esc(c.ordre||'')}</div>
         <div><label>Nom</label>${txt(c,'nom',ed,160)}</div><div><label>Prénom</label>${txt(c,'prenom',ed,160)}</div>
-        <div><label>Fille / Garçon</label>${sel(c,'sexe',opt([['F','F'],['G','G']],c.sexe),ed)}</div>
+        <div><label>Fille / Garçon</label>${ed?btnsSexe(c):esc(c.sexe==='F'?'Fille':c.sexe==='G'?'Garçon':'')}</div>
         <div><label>Lycée</label>${sel(c,'etabId',opt(etabs.map(e=>[e.id,e.nom]),c.etabId),ed)}</div>
         <div><label>Prestation</label>${sel(c,'prestation',opt(PRESTATIONS.map(x=>[x,x]),c.prestation),ed)}</div>
       </div>
