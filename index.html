@@ -146,6 +146,20 @@ table.notes th{white-space:normal;font-size:.72rem;vertical-align:bottom}
 table.notes tr.clic{cursor:pointer}
 table.notes tr.clic:hover td{background:#f4f6fb}
 table.notes td{padding:6px 8px;vertical-align:middle}
+/* Tableau récapitulatif : colonnes courtes, détail dans une bulle au survol */
+table.recap{font-variant-numeric:tabular-nums}
+table.recap th{text-transform:none;letter-spacing:0;font-size:.8rem;text-align:center;white-space:nowrap;padding:8px 6px;vertical-align:middle}
+table.recap th small{display:block;font-weight:400;font-size:.72rem}
+table.recap th[data-bulle]{cursor:help}
+table.recap th[data-bulle] span{border-bottom:1px dotted currentColor}
+table.recap th.gauche{text-align:left}
+table.recap td{padding:6px}
+table.notes.recap td.num{text-align:center}
+table.recap td.cumul{background:#f8f9fc;color:var(--ink);font-weight:600}
+table.recap tr.actif td{background:var(--brand-soft)}
+#bulle{position:fixed;z-index:1000;max-width:min(320px,calc(100vw - 16px));background:#1d2433;color:#fff;border-radius:8px;padding:9px 12px;font-size:.85rem;line-height:1.45;white-space:pre-line;pointer-events:none;box-shadow:0 6px 20px rgba(20,28,50,.25)}
+#bulle[hidden]{display:none}
+@media print{#bulle{display:none}}
 table.notes td.num{white-space:nowrap;text-align:right;color:var(--muted)}
 table.notes td.total{font-weight:700;color:var(--ink);font-size:1rem}
 table.notes .sep-l{border-left:2px solid var(--line)}
@@ -2234,6 +2248,24 @@ function proposeRotation(){
    Une note commune par candidat, saisie par les deux jurés du site.
    Après transmission, seuls les IA-IPR voient les notes.
    ===================================================================== */
+/* Bulle d'aide : tout élément portant data-bulle affiche son texte au survol, au toucher ou au clavier */
+(()=>{
+  const b = document.createElement('div'); b.id = 'bulle'; b.hidden = true; b.setAttribute('role','tooltip'); document.body.appendChild(b);
+  const cacher = ()=>{ b.hidden = true; };
+  const montrer = e => { const t = e.target.closest && e.target.closest('[data-bulle]');
+    if(!t || !t.dataset.bulle) return cacher();
+    b.textContent = t.dataset.bulle; b.hidden = false;
+    const r = t.getBoundingClientRect(), l = b.offsetWidth, h = b.offsetHeight;
+    b.style.left = Math.max(8, Math.min(r.left + r.width/2 - l/2, innerWidth - l - 8)) + 'px';
+    b.style.top = (r.top - h - 8 >= 8 ? r.top - h - 8 : Math.min(r.bottom + 8, innerHeight - h - 8)) + 'px'; };
+  document.addEventListener('mouseover', montrer);
+  document.addEventListener('focusin', montrer);
+  document.addEventListener('focusout', cacher);
+  document.addEventListener('click', e=>{ if(!e.target.closest('th[data-bulle]')) cacher(); });
+  addEventListener('scroll', cacher, true);
+  document.documentElement.addEventListener('mouseleave', cacher);
+})();
+const thBulle = (court,max,detail,cls='') => `<th class="${cls}" tabindex="0" data-bulle="${esc(detail)}"><span>${esc(court)}</span>${max?`<small>/${max}</small>`:''}</th>`;
 const NOTE_CRIT = [
   ['interprete','1.1 Danseur interprète',6],
   ['choregraphe','1.2 Chorégraphe',6],
@@ -2281,14 +2313,14 @@ function vNotes(){
   const cur = cands.find(c=>c.id===notesCand) || cands.find(c=>noteParts(c).total==null) || cands[0];
   if(cur) notesCand = cur.id;   // la fiche ouverte reste affichée pendant la saisie
   // Récapitulatif (lecture seule, un clic ouvre la fiche)
-  const rows = cands.map(c=>{ const np = noteParts(c);
-    return `<tr class="clic" data-act="notescand" data-id="${esc(c.id)}" title="Ouvrir la fiche">
-      <td>${esc(c.ordre||'')}</td><td><b>${esc(c.nom||'')}</b> ${esc(c.prenom||'')}</td><td>${esc(c.sexe||'')}</td>
-      <td>${esc((etabs.find(e=>e.id===c.etabId)||{}).nom||'')}</td><td>${esc(c.prestation||'')}</td>
-      ${NOTE_CRIT.map(([k],j)=>`<td class="num ${j===2?'sep-l':''}">${c[k]!=null&&c[k]!==''?esc(String(c[k]).replace('.',',')):'<span class="missing">–</span>'}</td>`).join('')}
-      <td class="num">${fmtNote(np.p1)}<span class="muted">/12</span></td><td class="num">${fmtNote(np.p2)}<span class="muted">/8</span></td>
-      <td class="num total">${fmtNote(np.total)}<span class="muted">/20</span></td><td>${esc(c.doubleRole||'')}</td>
-      <td class="small">${esc(String(c.observations||'').slice(0,80))}${String(c.observations||'').length>80?'…':''}</td></tr>`; }).join('');
+  const detail = c => [`${c.nom||''} ${c.prenom||''}`.trim(), c.sexe && (c.sexe==='F'?'Fille':'Garçon'), (etabs.find(e=>e.id===c.etabId)||{}).nom,
+    c.prestation && 'Prestation : '+c.prestation, c.doubleRole && 'Double rôle : '+c.doubleRole, c.observations && 'Observations : '+String(c.observations).slice(0,400)].filter(Boolean).join('\n');
+  const rows = cands.map(c=>{ const np = noteParts(c), v = k => `<td class="num">${fmtNote(c[k]===''||c[k]==null?null:+c[k])}</td>`;
+    return `<tr class="clic ${c===cur?'actif':''}" data-act="notescand" data-id="${esc(c.id)}">
+      <td>${esc(c.ordre||'')}</td><td data-bulle="${esc(detail(c))}"><b>${esc(c.nom||'')}</b> ${esc(c.prenom||'')}</td>
+      ${v('interprete')}${v('choregraphe')}<td class="num cumul">${fmtNote(np.p1)}</td>
+      ${v('demarche')}${v('culture')}<td class="num cumul">${fmtNote(np.p2)}</td>
+      <td class="num total sep-l">${fmtNote(np.total)}</td></tr>`; }).join('');
   // Fiche du candidat en cours
   const fiche = c => { if(!c) return '';
     const ed = canEditCand(c), np = noteParts(c), k = cands.indexOf(c), prev = cands[k-1], next = cands[k+1];
@@ -2334,13 +2366,11 @@ function vNotes(){
     ${status}
     ${cands.length ? `<div class="cand-strip">${cands.map(c=>`<button class="cand-chip ${noteParts(c).total!=null?'done':''} ${c===cur?'cur':''}" data-act="notescand" data-id="${esc(c.id)}" title="${esc((c.nom||'')+' '+(c.prenom||''))}">${esc(c.ordre||'?')} · ${esc(c.nom||'?')}${noteParts(c).total!=null?' ✓':''}</button>`).join('')}</div>
     ${fiche(cur)}
-    <div class="section"><div class="section-head"><h2>Récapitulatif du site</h2><div class="spacer"></div><span class="small muted">${done} / ${cands.length} noté(s) · cliquer sur une ligne pour ouvrir la fiche</span></div>
-    <div style="overflow-x:auto"><table class="notes"><thead>
-      <tr><th rowspan="2">N°</th><th rowspan="2">Candidat</th><th rowspan="2">F/G</th><th rowspan="2">Lycée</th><th rowspan="2">Prestation</th>
-        <th colspan="2">Partie 1 – pratique</th><th colspan="2" class="sep-l">Partie 2 – entretien</th><th rowspan="2">P1</th><th rowspan="2">P2</th><th rowspan="2">Note</th>
-        <th rowspan="2" title="Évaluation des rôles de chorégraphe et d'interprète sur la même proposition">Double rôle</th><th rowspan="2">Observations</th></tr>
-      <tr>${NOTE_CRIT.map(([,l,max],j)=>`<th class="${j===2?'sep-l':''}">${esc(l)} <span class="muted">/${max}</span></th>`).join('')}</tr>
-      </thead><tbody>${rows}</tbody></table></div></div>`
+    <div class="section"><div class="section-head"><h2>Récapitulatif du site</h2><div class="spacer"></div><span class="small muted">${done} / ${cands.length} noté(s) · survoler un titre ou un nom pour le détail, cliquer sur une ligne pour ouvrir la fiche</span></div>
+    <div style="overflow-x:auto"><table class="notes recap"><thead><tr><th class="gauche">N°</th><th class="gauche">Candidat</th>
+      ${thBulle('Interprète',6,'Partie 1 – pratique\n1.1 Danseur interprète, sur 6')}${thBulle('Chorég.',6,'Partie 1 – pratique\n1.2 Chorégraphe, sur 6')}${thBulle('P1',12,'Total de la partie 1 (pratique), sur 12\nInterprète + chorégraphe')}
+      ${thBulle('Démarche',4,'Partie 2 – entretien\n2.1 Expliciter sa démarche, sur 4')}${thBulle('Culture',4,'Partie 2 – entretien\n2.2 Culture chorégraphique, sur 4')}${thBulle('P2',8,'Total de la partie 2 (entretien), sur 8\nDémarche + culture')}
+      ${thBulle('Note',20,'Note finale, sur 20\nPartie 1 + partie 2','sep-l')}</tr></thead><tbody>${rows}</tbody></table></div></div>`
       : (transmis || (tr && isPart())) ? '' : `<p class="muted" style="margin-top:14px">Aucun candidat pour ce site. ${canAdd?'Importez la liste (copier-coller depuis un tableur) ou ajoutez les candidats un par un.':'La liste sera importée par les IA-IPR.'}</p>`}`;
 }
 function notesImportModal(siteId){
